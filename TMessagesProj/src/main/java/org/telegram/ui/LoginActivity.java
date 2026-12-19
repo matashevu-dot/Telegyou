@@ -796,6 +796,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         proxyButtonView = new ImageView(context);
         proxyButtonView.setImageDrawable(proxyDrawable = new ProxyDrawable(context));
         proxyButtonView.setOnClickListener(v -> presentFragment(new ProxyListActivity()));
+        proxyButtonView.setContentDescription(getString(R.string.ProxySettings));
         proxyButtonView.setAlpha(0f);
         proxyButtonView.setVisibility(View.GONE);
         sizeNotifierFrameLayout.addView(proxyButtonView, LayoutHelper.createFrame(32, 32, Gravity.RIGHT | Gravity.TOP, 16, 16, 16, 16));
@@ -951,6 +952,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     @Override
     public void onResume() {
         super.onResume();
+        updateProxyButton(false, true);
         if (newAccount) {
             ConnectionsManager.getInstance(currentAccount).setAppPaused(false, false);
         }
@@ -1605,6 +1607,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
             setCustomKeyboardVisible(views[page].hasCustomKeyboard(), false);
         }
+        updateProxyButton(false, true);
     }
 
     @Override
@@ -9128,7 +9131,11 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         final boolean proxyEnabled = preferences.getBoolean("proxy_enabled", false) && !TextUtils.isEmpty(proxyAddress);
         final boolean connected = currentConnectionState == ConnectionsManager.ConnectionStateConnected || currentConnectionState == ConnectionsManager.ConnectionStateUpdating;
         final boolean connecting = currentConnectionState == ConnectionsManager.ConnectionStateConnecting || currentConnectionState == ConnectionsManager.ConnectionStateWaitingForNetwork || currentConnectionState == ConnectionsManager.ConnectionStateConnectingToProxy;
-        if (proxyEnabled) {
+        if (activityMode == MODE_LOGIN && currentViewNum == VIEW_PHONE_INPUT) {
+            // Make proxy settings reachable before the first sign-in request.
+            proxyDrawable.setConnected(proxyEnabled, connected, false);
+            showProxyButton(true, false);
+        } else if (proxyEnabled) {
             proxyDrawable.setConnected(true, connected, animated);
             showProxyButton(true, animated);
         } else if (getMessagesController().blockedCountry && !SharedConfig.proxyList.isEmpty() || connecting) {
@@ -9156,7 +9163,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private void showProxyButton(boolean show, boolean animated) {
-        if (show == proxyButtonVisible) {
+        if (animated && show == proxyButtonVisible && showProxyButtonDelayed == null) {
             return;
         }
         if (showProxyButtonDelayed != null) {
@@ -9164,6 +9171,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             showProxyButtonDelayed = null;
         }
         proxyButtonVisible = show;
+        proxyButtonView.animate().cancel();
         proxyButtonView.clearAnimation();
         if (animated) {
             proxyButtonView.setVisibility(View.VISIBLE);
