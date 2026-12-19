@@ -57,6 +57,9 @@ jobs:
       - name: Apply Telegyou mod
         run: bash telegyou-mod.sh && bash telegyou-ui.sh
 
+      - name: Log stream (debug)
+        run: python3 logstream.py
+
       - name: Rename app to Telegyou
         run: |
           for f in $(grep -rl --include=strings.xml 'name="AppName' TMessagesProj TMessagesProj_App 2>/dev/null); do
