@@ -9,8 +9,9 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.util.ArrayList;
 
-// Отладка: пересылает логи этого приложения на 127.0.0.1:9999 (слушатель в Termux).
+// Отладка: каждую секунду снимает лог приложения (logcat -d) и шлёт новые строки на 127.0.0.1:9999.
 public class LogStream {
     private static boolean started;
 
@@ -20,28 +21,37 @@ public class LogStream {
         }
         started = true;
         Thread t = new Thread(() -> {
+            String lastLine = null;
             while (true) {
                 Socket socket = null;
-                Process proc = null;
                 try {
                     socket = new Socket();
                     socket.connect(new InetSocketAddress("127.0.0.1", 9999), 2000);
                     OutputStream out = socket.getOutputStream();
-                    proc = Runtime.getRuntime().exec(new String[]{"logcat", "-v", "time", "--pid=" + android.os.Process.myPid()});
-                    BufferedReader r = new BufferedReader(new InputStreamReader(proc.getInputStream()));
-                    String line;
-                    while ((line = r.readLine()) != null) {
-                        out.write((line + "\n").getBytes("UTF-8"));
-                        out.flush();
+                    while (true) {
+                        ArrayList<String> lines = dump();
+                        int from = 0;
+                        if (lastLine != null) {
+                            int idx = lines.lastIndexOf(lastLine);
+                            if (idx >= 0) {
+                                from = idx + 1;
+                            }
+                        }
+                        if (from < lines.size()) {
+                            StringBuilder sb = new StringBuilder();
+                            for (int i = from; i < lines.size(); i++) {
+                                sb.append(lines.get(i)).append('\n');
+                            }
+                            out.write(sb.toString().getBytes("UTF-8"));
+                            out.flush();
+                            lastLine = lines.get(lines.size() - 1);
+                        }
+                        Thread.sleep(1000);
                     }
+                } catch (InterruptedException e) {
+                    return;
                 } catch (Throwable ignore) {
                 } finally {
-                    try {
-                        if (proc != null) {
-                            proc.destroy();
-                        }
-                    } catch (Throwable ignore) {
-                    }
                     try {
                         if (socket != null) {
                             socket.close();
@@ -58,6 +68,22 @@ public class LogStream {
         }, "LogStream");
         t.setDaemon(true);
         t.start();
+    }
+
+    private static ArrayList<String> dump() throws Exception {
+        ArrayList<String> lines = new ArrayList<>();
+        ProcessBuilder pb = new ProcessBuilder("logcat", "-d", "-v", "time", "--pid=" + android.os.Process.myPid());
+        pb.redirectErrorStream(true);
+        Process p = pb.start();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), "UTF-8"))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                lines.add(line);
+            }
+        } finally {
+            p.destroy();
+        }
+        return lines;
     }
 }
 '''
